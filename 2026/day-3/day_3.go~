@@ -1,0 +1,20 @@
+package day_3
+
+import (
+    "bufio"
+    "os"
+)
+
+func Part1() {
+    f, _ = os.Open("day-3/sample_input_1.txt")
+    s = bufio.NewScanner(f)
+
+    forest := []string
+    for s.Scan() {
+        forest = append(forest, s.Text())
+    }
+}
+
+func Part2() {
+
+}

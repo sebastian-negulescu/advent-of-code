@@ -1,0 +1,12 @@
+package day_4
+
+import (
+    "bufio"
+    "os"
+)
+
+func Part1() {
+    f, _ := os.Open("day-4/sample_input_1.txt")
+}
+
+func Part2() {}

@@ -7,6 +7,7 @@ import (
     "aoc/day-3"
     "aoc/day-4"
 	"aoc/day-5"
+	"aoc/day-6"
 )
 
 func main() {
@@ -21,4 +22,6 @@ func main() {
     day_4.Part2()
 	day_5.Part1()
 	day_5.Part2()
+	day_6.Part1()
+	day_6.Part2()
 }

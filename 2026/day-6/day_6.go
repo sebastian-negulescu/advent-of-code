@@ -101,8 +101,13 @@ func distance_to(grid *map[int][]int, node int, target int) int {
 	return -1 
 }
 
+type coord struct {
+	X int
+	Y int
+}
+
 func Part2() {
-	f, _ := os.Open("day-6/input.txt")
+	f, _ := os.Open("day-6/sample_input_1.txt")
 	s := bufio.NewScanner(f)
 
 	grid := make(map[int][]int)
@@ -125,7 +130,6 @@ func Part2() {
 	}
 
 	side_length := int(math.Sqrt(float64(len(grid)))) - 1
-	fmt.Println(side_length)
 
 	corners := make([]int, 0, 4)
 	for node, conns := range grid {
@@ -134,35 +138,23 @@ func Part2() {
 		}
 	}
 
-	var ordered_corners [4]int
-	ordered_corners[0] = corners[0]
-	for idx := 1; idx < len(corners); idx++ {
-		distance := distance_to(&grid, ordered_corners[0], corners[idx])
-		if distance == side_length {
-			if ordered_corners[1] == 0 {
-				ordered_corners[1] = corners[idx]
-			} else {
-				ordered_corners[3] = corners[idx]
-			}
-		} else {
-			ordered_corners[2] = corners[idx]
-		}
-	}
-	fmt.Println(ordered_corners)
-
-	target_node := 2026 
-	for _, corner := range ordered_corners {
-		distance := distance_to(&grid, target_node, corner)
-		fmt.Println(corner, distance)
-	}
-	reference_nodes := [3]int{1, 2, 3}
-	for _, reference_node := range reference_nodes {
-		fmt.Println("reference node:", reference_node)
-		for _, corner := range ordered_corners {
-			distance := distance_to(&grid, reference_node, corner)
-			fmt.Println(corner, distance)
+	target := 7 
+	anchors := [3]int{1, 2, 3}
+	coordinates := [3]coord{{11, 20}, {10, 22}, {12, 20}}
+	for idx, anchor := range anchors {
+		distance := distance_to(&grid, target, anchor)
+		// walk the perimeter of the possible diamond that the target can be in
+		for i := 0; i < distance; i++ {
+			// up
+			p := coord{i, distance - i}
+			// down
+			p = coord{-i, -distance + i}
+			// left
+			p = coord{distance - i, -i}
+			// right
+			p = coord{-distance + i, i}
 		}
 	}
 
-	fmt.Println("Day 6, Part 2:", ordered_corners)
+	fmt.Println("Day 6, Part 2:")
 }

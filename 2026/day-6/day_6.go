@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"fmt"
-	"math"
 )
 
 func distance_to_corner(grid *map[int][]int, node int) int {
@@ -63,6 +62,7 @@ func Part1() {
 	var middle int
 	var max_dist int
 	for node, _ := range grid {
+		// mega slow
 		dist := distance_to_corner(&grid, node)
 		if dist > max_dist {
 			max_dist = dist
@@ -73,7 +73,10 @@ func Part1() {
 	fmt.Println("Day 6, Part 1:", middle)
 }
 
-func distance_to(grid *map[int][]int, node int, target int) int {
+func distance_to(grid *map[int][]int, cache *map[int]map[int]int, node int, target int) int {
+	if d, ok := (*cache)[node]; ok {
+		return d[target]
+	}
 	seen := map[int]bool{ node: true }
 	distances := map[int]int { node: 0 }
 	fringe := []int{node}
@@ -82,10 +85,6 @@ func distance_to(grid *map[int][]int, node int, target int) int {
 		curr := fringe[0]
 		fringe = fringe[1:]
 		
-		if target == curr {
-			return distances[curr]
-		}
-
 		// add neighbours
 		for _, conn := range (*grid)[curr] {
 			if _, ok := seen[conn]; !ok {
@@ -98,7 +97,8 @@ func distance_to(grid *map[int][]int, node int, target int) int {
 		}
 	}
 
-	return -1 
+	(*cache)[node] = distances
+	return distances[target]
 }
 
 type coord struct {
@@ -106,8 +106,62 @@ type coord struct {
 	Y int
 }
 
+func get_potential_coordinates(grid *map[int][]int, cache *map[int]map[int]int, anchors []int, anchor_coordinates []coord, target int) []coord {
+	first_anchor := true
+	potential := make(map[coord]int)
+	for idx, anchor := range anchors {
+		distance := distance_to(grid, cache, target, anchor)
+		// walk the perimeter of the possible diamond that the target can be in
+		for i := range distance {
+			up := coord{i + anchor_coordinates[idx].X, distance - i + anchor_coordinates[idx].Y}
+			down := coord{-i + anchor_coordinates[idx].X, -distance + i + anchor_coordinates[idx].Y}
+			left := coord{distance - i + anchor_coordinates[idx].X, -i + anchor_coordinates[idx].Y}
+			right := coord{-distance + i + anchor_coordinates[idx].X, i + anchor_coordinates[idx].Y}
+			if first_anchor {
+				potential[up] = 1
+				potential[down] = 1
+				potential[left] = 1
+				potential[right] = 1
+			} else {
+				if _, ok := potential[up]; !ok {
+					delete(potential, up)
+				} else {
+					potential[up]++
+				}
+				if _, ok := potential[down]; !ok {
+					delete(potential, down)
+				} else {
+					potential[down]++
+				}
+				if _, ok := potential[left]; !ok {
+					delete(potential, left)
+				} else {
+					potential[left]++
+				}
+				if _, ok := potential[right]; !ok {
+					delete(potential, right)
+				} else {
+					potential[right]++
+				}
+			}
+		}
+		for key, val := range potential {
+			if val < idx + 1 {
+				delete(potential, key)
+			}
+		}
+		first_anchor = false
+	}
+
+	potential_coordinates := make([]coord, 0, len(potential))
+	for key := range potential {
+		potential_coordinates = append(potential_coordinates, key)
+	}
+	return potential_coordinates
+}
+
 func Part2() {
-	f, _ := os.Open("day-6/sample_input_1.txt")
+	f, _ := os.Open("day-6/input.txt")
 	s := bufio.NewScanner(f)
 
 	grid := make(map[int][]int)
@@ -130,6 +184,7 @@ func Part2() {
 	}
 
 	side_length := int(math.Sqrt(float64(len(grid)))) - 1
+	cache := make(map[int]map[int]int)
 
 	corners := make([]int, 0, 4)
 	for node, conns := range grid {
@@ -138,23 +193,21 @@ func Part2() {
 		}
 	}
 
-	target := 7 
-	anchors := [3]int{1, 2, 3}
-	coordinates := [3]coord{{11, 20}, {10, 22}, {12, 20}}
-	for idx, anchor := range anchors {
-		distance := distance_to(&grid, target, anchor)
-		// walk the perimeter of the possible diamond that the target can be in
-		for i := 0; i < distance; i++ {
-			// up
-			p := coord{i, distance - i}
-			// down
-			p = coord{-i, -distance + i}
-			// left
-			p = coord{distance - i, -i}
-			// right
-			p = coord{-distance + i, i}
+	target := 2026
+
+	anchors := []int{1, 2, 3}
+	anchor_coordinates := []coord{{47, 30}, {29, 59}, {56, 35}}
+	for _, corner := range corners {
+		potential_coordinates := get_potential_coordinates(&grid, &cache, anchors, anchor_coordinates, corner)
+		fmt.Println(corner, len(potential_coordinates))
+		if len(potential_coordinates) == 1 && corner != target {
+			anchors = append(anchors, corner)
+			anchor_coordinates = append(anchor_coordinates, potential_coordinates[0])
 		}
 	}
+	fmt.Println(anchors)
 
-	fmt.Println("Day 6, Part 2:")
+	potential_coordinates := get_potential_coordinates(&grid, &cache, anchors, anchor_coordinates, target)
+
+	fmt.Println("Day 6, Part 2:", potential_coordinates)
 }

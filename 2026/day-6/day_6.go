@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"fmt"
+	"math"
 )
 
 func distance_to_corner(grid *map[int][]int, node int) int {
@@ -106,58 +107,92 @@ type coord struct {
 	Y int
 }
 
-func get_potential_coordinates(grid *map[int][]int, cache *map[int]map[int]int, anchors []int, anchor_coordinates []coord, target int) []coord {
-	first_anchor := true
-	potential := make(map[coord]int)
-	for idx, anchor := range anchors {
-		distance := distance_to(grid, cache, target, anchor)
-		// walk the perimeter of the possible diamond that the target can be in
-		for i := range distance {
-			up := coord{i + anchor_coordinates[idx].X, distance - i + anchor_coordinates[idx].Y}
-			down := coord{-i + anchor_coordinates[idx].X, -distance + i + anchor_coordinates[idx].Y}
-			left := coord{distance - i + anchor_coordinates[idx].X, -i + anchor_coordinates[idx].Y}
-			right := coord{-distance + i + anchor_coordinates[idx].X, i + anchor_coordinates[idx].Y}
-			if first_anchor {
-				potential[up] = 1
-				potential[down] = 1
-				potential[left] = 1
-				potential[right] = 1
-			} else {
-				if _, ok := potential[up]; !ok {
-					delete(potential, up)
-				} else {
-					potential[up]++
-				}
-				if _, ok := potential[down]; !ok {
-					delete(potential, down)
-				} else {
-					potential[down]++
-				}
-				if _, ok := potential[left]; !ok {
-					delete(potential, left)
-				} else {
-					potential[left]++
-				}
-				if _, ok := potential[right]; !ok {
-					delete(potential, right)
-				} else {
-					potential[right]++
-				}
-			}
-		}
-		for key, val := range potential {
-			if val < idx + 1 {
-				delete(potential, key)
-			}
-		}
-		first_anchor = false
-	}
+func rotate_clockwise_90(length int, point coord) coord {
+	/*
+	a b c
+	d e f
+	h i j
 
-	potential_coordinates := make([]coord, 0, len(potential))
-	for key := range potential {
-		potential_coordinates = append(potential_coordinates, key)
+	->
+
+	h d a
+	i e b
+	j f c
+
+	a b c d e
+	f g h i j
+	k l m n o
+	p q r s t
+	u v w x y
+
+	->
+
+	u p k f a
+	v q l g b
+	w r m h c
+	x s n i d
+	y t o j e
+	*/
+	// translate to 0, 0
+	point.X -= length / 2
+	point.Y -= length / 2
+	// flip sign of ONE coord
+	temp := point.Y
+	point.Y = -point.X
+	point.X = temp
+	// translate back
+	point.X += length / 2
+	point.Y += length / 2
+	return point
+}
+
+func mirror_diagonal_x_y(length int, point coord) coord {
+	point.X -= length / 2
+	point.Y -= length / 2
+	temp := point.Y
+	point.Y = point.X
+	point.X = temp
+	point.X += length / 2
+	point.Y += length / 2
+	return point
+}
+
+func oriented_correctly(anchor_distances []coord, anchor_coordinates []coord) bool {
+	ref := coord{anchor_coordinates[0].X - anchor_distances[0].X, anchor_coordinates[0].Y - anchor_distances[0].Y}
+	for idx := range anchor_distances {
+		meas := coord{anchor_coordinates[idx].X - anchor_distances[idx].X, anchor_coordinates[idx].Y - anchor_distances[idx].Y}
+		if meas.X != ref.X || meas.Y != ref.Y {
+			return false
+		}
 	}
-	return potential_coordinates
+	return true
+}
+
+func orient_anchors(side_length int, anchor_distances *[]coord, anchor_coordinates *[]coord) []string {
+	transformations := make([]string, 0)
+	for range 4 {
+		for idx, d := range *anchor_distances {
+			(*anchor_distances)[idx] = rotate_clockwise_90(side_length, d)
+		}
+		transformations = append(transformations, "r")
+		if oriented_correctly(*anchor_distances, *anchor_coordinates) {
+			return transformations	
+		}
+	}
+	for idx, d := range *anchor_distances {
+		(*anchor_distances)[idx] = mirror_diagonal_x_y(side_length, d)
+	}
+	transformations = append(transformations, "m")
+	for range 4 {
+		for idx, d := range *anchor_distances {
+			(*anchor_distances)[idx] = rotate_clockwise_90(side_length, d)
+		}
+		transformations = append(transformations, "r")
+		if oriented_correctly(*anchor_distances, *anchor_coordinates) {
+			return transformations
+		}
+	}
+	return transformations
 }
 
 func Part2() {
@@ -192,22 +227,44 @@ func Part2() {
 			corners = append(corners, node)
 		}
 	}
-
-	target := 2026
+	if distance_to(&grid, &cache, corners[0], corners[1]) != side_length {
+		temp := corners[1]
+		corners[1] = corners[2]
+		corners[2] = temp
+	}
+	if distance_to(&grid, &cache, corners[0], corners[1]) != side_length {
+		temp := corners[1]
+		corners[1] = corners[3]
+		corners[3] = temp
+	}
 
 	anchors := []int{1, 2, 3}
 	anchor_coordinates := []coord{{47, 30}, {29, 59}, {56, 35}}
-	for _, corner := range corners {
-		potential_coordinates := get_potential_coordinates(&grid, &cache, anchors, anchor_coordinates, corner)
-		fmt.Println(corner, len(potential_coordinates))
-		if len(potential_coordinates) == 1 && corner != target {
-			anchors = append(anchors, corner)
-			anchor_coordinates = append(anchor_coordinates, potential_coordinates[0])
+	// anchor_coordinates := []coord{{11, 20}, {10, 22}, {12, 20}}
+	anchor_distances := make([]coord, 0, len(anchors))
+
+	for _, anchor := range anchors {
+		dist_y := (distance_to(&grid, &cache, anchor, corners[0]) + distance_to(&grid, &cache, anchor, corners[1]) - side_length) / 2
+		dist_x := (distance_to(&grid, &cache, anchor, corners[1]) + distance_to(&grid, &cache, anchor, corners[2]) - side_length) / 2
+		anchor_distances = append(anchor_distances, coord{dist_x, dist_y})
+	}
+
+	target := 2026
+	// target := 7
+	target_distances := coord{
+		(distance_to(&grid, &cache, target, corners[1]) + distance_to(&grid, &cache, target, corners[2]) - side_length) / 2,
+		(distance_to(&grid, &cache, target, corners[0]) + distance_to(&grid, &cache, target, corners[1]) - side_length) / 2,
+	}
+
+	transformations := orient_anchors(side_length, &anchor_distances, &anchor_coordinates)
+	for _, t := range transformations {
+		switch t {
+		case "r":
+			target_distances = rotate_clockwise_90(side_length, target_distances)
+		case "m":
+			target_distances = mirror_diagonal_x_y(side_length, target_distances)
 		}
 	}
-	fmt.Println(anchors)
 
-	potential_coordinates := get_potential_coordinates(&grid, &cache, anchors, anchor_coordinates, target)
-
-	fmt.Println("Day 6, Part 2:", potential_coordinates)
+	fmt.Print("Day 6, Part 2: ", target_distances.X + (anchor_coordinates[0].X - anchor_distances[0].X), ",", target_distances.Y + (anchor_coordinates[0].Y - anchor_distances[0].Y), "\n")
 }
